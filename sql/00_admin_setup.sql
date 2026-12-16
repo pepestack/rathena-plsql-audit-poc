@@ -13,8 +13,28 @@ GRANT CREATE SESSION,
    TO ro_data;
 
 
-GRANT SELECT ON sys.v_$reserved_words TO ro_data;   
-GRANT EXECUTE ON DBMS_CLOUD_AI_AGENT TO ro_data;   
+GRANT SELECT ON sys.v_$reserved_words TO ro_data;
+GRANT EXECUTE ON DBMS_CLOUD_AI_AGENT TO ro_data;
+
+-- API de MongoDB: ro_data es dueño de la colección items_catalogo (catálogo de ítems).
+-- Requisitos en la consola de OCI (no se configuran por SQL):
+--   1. Acceso de red con lista de control de acceso (ACL) o endpoint privado.
+--   2. Herramientas > API de MongoDB habilitada.
+-- Cadena de conexión (la base de datos Mongo corresponde al esquema):
+--   mongodb://RO_DATA:<pwd>@<host>:27017/ro_data?authMechanism=PLAIN&authSource=$external&ssl=true&retryWrites=false&loadBalanced=true
+GRANT SODA_APP TO ro_data;
+
+-- La API de MongoDB funciona sobre ORDS: el esquema debe estar habilitado para REST
+BEGIN
+    ORDS_ADMIN.ENABLE_SCHEMA(
+        p_enabled             => TRUE,
+        p_schema              => 'RO_DATA',
+        p_url_mapping_type    => 'BASE_PATH',
+        p_url_mapping_pattern => 'ro_data',
+        p_auto_rest_auth      => TRUE);
+    COMMIT;
+END;
+/
 
 -- Rol de los desarrolladores. El SELECT sobre las tablas lo otorga pkg_permisos
 -- y el EXECUTE sobre los paquetes, 09_grants.sql

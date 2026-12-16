@@ -1,5 +1,6 @@
 -- pkg_auditoria: las cuatro auditorías
--- Para compilar requiere el sinónimo RO_CHAR y las tablas de hallazgos en RO_DATA (ver README)
+-- Para compilar requiere el sinónimo RO_CHAR, la vista v_catalogo_items (08_catalogo_items.sql)
+-- y las tablas de hallazgos en RO_DATA (ver README)
 
 CREATE OR REPLACE PACKAGE pkg_auditoria AUTHID CURRENT_USER AS
 
@@ -162,9 +163,7 @@ CREATE OR REPLACE PACKAGE BODY pkg_auditoria AS
     BEGIN
         SELECT COUNT(*) INTO v_existe
           FROM dual
-         WHERE EXISTS (SELECT 1 FROM ro_data.item_db_equip  WHERE id = p_nameid)
-            OR EXISTS (SELECT 1 FROM ro_data.item_db_etc    WHERE id = p_nameid)
-            OR EXISTS (SELECT 1 FROM ro_data.item_db_usable WHERE id = p_nameid);
+         WHERE EXISTS (SELECT 1 FROM ro_data.v_catalogo_items WHERE id = p_nameid);
         RETURN v_existe;
     END fn_existe_en_catalogo;
 
@@ -199,9 +198,7 @@ CREATE OR REPLACE PACKAGE BODY pkg_auditoria AS
                         THEN 1 ELSE 0 END
               FROM ro_data.inventory i
               JOIN ro_char c ON c.char_id = i.char_id
-             WHERE NOT EXISTS (SELECT 1 FROM ro_data.item_db_equip  e WHERE e.id = i.nameid)
-               AND NOT EXISTS (SELECT 1 FROM ro_data.item_db_etc    t WHERE t.id = i.nameid)
-               AND NOT EXISTS (SELECT 1 FROM ro_data.item_db_usable u WHERE u.id = i.nameid);
+             WHERE NOT EXISTS (SELECT 1 FROM ro_data.v_catalogo_items v WHERE v.id = i.nameid);
 
         v_lote   t_fantasmas;
         v_nuevos t_fantasmas;
@@ -299,7 +296,7 @@ CREATE OR REPLACE PACKAGE BODY pkg_auditoria AS
     END sp_multicuenta;
 
     PROCEDURE sp_puntos_invalidos (p_char_id IN ro_char.char_id%TYPE DEFAULT NULL) IS
-        CURSOR cur_novicios IS
+        CURSOR cur_novicios (cp_char_id ro_char.char_id%TYPE) IS
             SELECT c.char_id, l.userid, c.name, c.job_level,
                    ro_data.pkg_auditoria.fn_calcular_puntos_job(c.job_level),
                    NVL(c.skill_point, 0)
@@ -311,7 +308,7 @@ CREATE OR REPLACE PACKAGE BODY pkg_auditoria AS
               JOIN ro_data.login l ON l.account_id = c.account_id
              WHERE c.class = 0
                AND c.job_level > 0
-               AND (p_char_id IS NULL OR c.char_id = p_char_id);
+               AND (cp_char_id IS NULL OR c.char_id = cp_char_id);
 
         v_lote      t_personajes;
         v_hallazgos t_personajes;
@@ -323,7 +320,7 @@ CREATE OR REPLACE PACKAGE BODY pkg_auditoria AS
         DELETE FROM auditoria_puntos_invalidos
          WHERE p_char_id IS NULL OR char_id = p_char_id;
 
-        OPEN cur_novicios;
+        OPEN cur_novicios(p_char_id);
         LOOP
             FETCH cur_novicios BULK COLLECT INTO v_lote LIMIT c_lote;
             EXIT WHEN v_lote.COUNT = 0;

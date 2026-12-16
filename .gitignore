@@ -6,3 +6,6 @@ Wallet_*
 *.sso
 *.p12
 *.jks
+ymls/
+node_modules/
+nosql/salida/

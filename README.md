@@ -10,7 +10,7 @@ Los paquetes de auditoría señalan hallazgos para que una persona los revise. N
 
 | Auditoría | Procedimiento | Detecta |
 |---|---|---|
-| Ítems fantasma | `pkg_auditoria.sp_items_fantasma` | Ítems en inventario cuyo id no está en ningún catálogo `item_db_*` |
+| Ítems fantasma | `pkg_auditoria.sp_items_fantasma` | Ítems en inventario cuyo id no está en la colección JSON `items_catalogo` |
 | Multicuenta | `pkg_auditoria.sp_multicuenta` | Cuentas que comparten última IP (umbral por defecto: 3), con sus personajes |
 | Puntos de skill inválidos | `pkg_auditoria.sp_puntos_invalidos` | Novices con más puntos de skill de los que permite su job level |
 | Ítems creados por GM | `pkg_auditoria.sp_items_gm` | Ítems en inventario con registro de administrador (`@item`) en `picklog` |
@@ -41,14 +41,19 @@ sql/
 ├── 05_pkg_instalacion.sql  # Crea las tablas de hallazgos
 ├── 06_pkg_permisos.sql     # Permisos + sinónimos públicos
 ├── 07_ddl_triggers.sql     # Publicación / despublicación automática de tablas
-└── 08_pkg_auditoria.sql    # Las auditorías
+├── 08_catalogo_items.sql   # Vista v_catalogo_items sobre la colección JSON items_catalogo
+└── 09_pkg_auditoria.sql    # Las auditorías
+
+nosql/
+├── convertir_items.py      # Convierte los YAML de ítems en ymls/items_catalogo.json
+└── playground-1.mongodb.js # Carga de items_catalogo y operaciones CRUD (API de MongoDB de ADB)
 
 docs/                       # Informe y diagramas
 ```
 
 ## Suposiciones
 
-El proyecto aún no contempla la extracción de las tablas desde la base de datos original, debido a que por fines académicos, archivos .yaml relacionados con items fueron convertidos a tablas relacionales, a sabiendas de que la base de datos soporta formatos más aptos para esos archivos como JSON, ésto queda sujeto a cambios en un futuro. 
+El proyecto aún no contempla la extracción de las tablas desde la base de datos original.
 `sql/00_admin_setup.sql` es un script de referencia para la parte del administrador.
 
 **Plataforma**
@@ -61,7 +66,9 @@ El proyecto aún no contempla la extracción de las tablas desde la base de dato
 - Los desarrolladores leen los datos del juego mediante sinónimos públicos. `CHAR` es palabra reservada, por lo que su sinónimo es `RO_CHAR`, que es el que usa `pkg_auditoria`.
 
 **Datos del juego**
-- Las tablas de rAthena (`login`, `char`, `inventory`, `picklog`, `skill`, `skill_db_data`, `atcommandlog`, `ipbanlist`, `quest`) y las tablas `item_db_equip`, `item_db_etc` e `item_db_usable` (convertidas desde los catálogos YAML) se cargaron en `RO_DATA` mediante un proceso ELT. Este repositorio no incluye datos del juego.
+- Las tablas de rAthena (`login`, `char`, `inventory`, `picklog`, `skill`, `skill_db_data`, `atcommandlog`, `ipbanlist`, `quest`) se cargaron en `RO_DATA` mediante un proceso ELT. Este repositorio no incluye datos del juego.
+- El catálogo de ítems (`item_db_equip.yml`, `item_db_etc.yml`, `item_db_usable.yml`) se convirtió a JSON y se cargó como la colección `items_catalogo` de `RO_DATA` mediante la API de MongoDB de Autonomous Database. Los paquetes PL/SQL la consultan con SQL a través de la vista `v_catalogo_items`.
+- Las tablas relacionales `item_db_*` de la versión anterior se conservan, pero las auditorías ya no las usan.
 
 
 ## Instalación
@@ -76,7 +83,10 @@ Primero reemplaza los marcadores de contraseña del paso 1.
 | 4 | `RO_DATA` | `EXEC pkg_permisos.sp_publicar_todas;` crea los sinónimos (incluido `RO_CHAR`) |
 | 5 | `RO_DATA` | `07_ddl_triggers.sql` |
 | 6 | `RO_DATA` | `EXEC pkg_instalacion.sp_crear_tablas;` (el paquete de auditoría necesita las tablas de hallazgos para compilar) |
-| 7 | `RO_DATA` | `08_pkg_auditoria.sql`|
+| 7 | consola OCI | Habilitar la API de MongoDB (requiere ACL o endpoint privado; ver `00_admin_setup.sql`) |
+| 8 | `RO_DATA` (mongosh) | Con los tres YAML en `ymls/` (no incluida en el repositorio), ejecutar `python nosql/convertir_items.py` (requiere PyYAML) y luego `nosql/playground-1.mongodb.js`: carga la colección `items_catalogo` |
+| 9 | `RO_DATA` | `08_catalogo_items.sql` |
+| 10 | `RO_DATA` | `09_pkg_auditoria.sql` |
 
 
 ## Uso
